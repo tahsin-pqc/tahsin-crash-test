@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pydantic
+networkx
+cryptography
+reportlab
+python-multipart
+httpx
+pytest
