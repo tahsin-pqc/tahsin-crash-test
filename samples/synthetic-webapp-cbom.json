@@ -1,0 +1,8 @@
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
+ "metadata":{"properties":[{"name":"tahsin:label","value":"SYNTHETIC SAMPLE written by hand for testing; not a real system"}]},
+ "components":[
+ {"type":"cryptographic-asset","bom-ref":"a1","name":"X25519","cryptoProperties":{"assetType":"algorithm","algorithmProperties":{"primitive":"key-agree","curve":"x25519"}}},
+ {"type":"cryptographic-asset","bom-ref":"a2","name":"secp256r1","cryptoProperties":{"assetType":"algorithm","algorithmProperties":{"primitive":"key-agree","curve":"secp256r1"}}},
+ {"type":"cryptographic-asset","bom-ref":"a3","name":"RSA-2048","cryptoProperties":{"assetType":"algorithm","algorithmProperties":{"primitive":"signature","parameterSetIdentifier":"2048"}}},
+ {"type":"cryptographic-asset","bom-ref":"a4","name":"ECDSA-P256","cryptoProperties":{"assetType":"algorithm","algorithmProperties":{"primitive":"signature","curve":"secp256r1"}}},
+ {"type":"cryptographic-asset","bom-ref":"p1","name":"TLS","cryptoProperties":{"assetType":"protocol","protocolProperties":{"type":"tls","version":"1.3"}}}]}
