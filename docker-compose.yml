@@ -1,0 +1,13 @@
+# UNTESTED: never run. Local-only, no paid services.
+services:
+  api:
+    build: .
+    ports: ["8443:8443"]
+    volumes: ["./certs:/certs:ro", "tahsin-data:/data"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  # Planned (not built): postgres, redis, worker, react frontend.
+volumes:
+  tahsin-data: {}
