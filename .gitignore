@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+v/
+demo_out/
+*.db
+certs/
+*.pem
+*.key
