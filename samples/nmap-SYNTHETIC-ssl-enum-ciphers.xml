@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!-- SYNTHETIC hand-written fixture in the documented nmap ssl-enum-ciphers XML shape. NOT real nmap output (nmap is not installable in this sandbox). -->
+<nmaprun scanner="nmap" args="nmap -sV --script ssl-enum-ciphers -oX - 192.0.2.10" version="7.94">
+<host><status state="up"/><address addr="192.0.2.10" addrtype="ipv4"/>
+<ports>
+<port protocol="tcp" portid="443"><state state="open"/><service name="http" tunnel="ssl" product="nginx"/>
+<script id="ssl-enum-ciphers" output="...">
+<table key="TLSv1.2"><table key="ciphers"><table><elem key="name">TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256</elem><elem key="kex_info">secp256r1</elem><elem key="strength">A</elem></table></table><elem key="compressors">NULL</elem></table>
+<table key="TLSv1.0"><table key="ciphers"><table><elem key="name">TLS_RSA_WITH_3DES_EDE_CBC_SHA</elem><elem key="kex_info">rsa 2048</elem><elem key="strength">C</elem></table></table></table>
+</script></port>
+<port protocol="tcp" portid="22"><state state="open"/><service name="ssh"/></port>
+<port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port>
+</ports></host></nmaprun>
