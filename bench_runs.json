@@ -1,0 +1,886 @@
+[
+ {
+  "started_at": "2026-11-30T22:55:10+00:00",
+  "environment": {
+   "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+   "cpus": 1,
+   "mem_mb": 1993,
+   "os": "Linux-7.3.4-x86_64-with-glibc2.35",
+   "python": "3.10.12",
+   "library": "OpenSSL 3.5.0 8 Apr 2025 (Library: OpenSSL 3.5.0 8 Apr 2025)",
+   "binary": "/tmp/t2/ossl/bin/openssl",
+   "loadavg_start": 0.0,
+   "conditions": {
+    "note": "idle sandbox"
+   }
+  },
+  "config": {
+   "iterations": 40,
+   "warmup": 3
+  },
+  "baseline": {
+   "op": "baseline_spawn(openssl version)",
+   "workload": "single-op",
+   "iterations": 40,
+   "warmup": 3,
+   "failures": 0,
+   "failure_rate": 0.0,
+   "wall_ms": {
+    "median": 1.646,
+    "mean": 1.654,
+    "stdev": 0.023,
+    "p90": 1.69,
+    "min": 1.618,
+    "max": 1.706
+   },
+   "cpu_ms": {
+    "median": 1.532,
+    "mean": 1.537,
+    "stdev": 0.018,
+    "p90": 1.568,
+    "min": 1.511,
+    "max": 1.573
+   },
+   "rss_kb_max": 17428,
+   "note": "wall includes process start; subtract baseline_spawn for net"
+  },
+  "results": [
+   {
+    "op": "keygen:ML-KEM-768",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.21,
+     "mean": 3.223,
+     "stdev": 0.073,
+     "p90": 3.276,
+     "min": 3.137,
+     "max": 3.476
+    },
+    "cpu_ms": {
+     "median": 3.07,
+     "mean": 3.089,
+     "stdev": 0.064,
+     "p90": 3.131,
+     "min": 3.012,
+     "max": 3.307
+    },
+    "rss_kb_max": 17592,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "encaps:ML-KEM-768",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.054,
+     "mean": 3.057,
+     "stdev": 0.033,
+     "p90": 3.107,
+     "min": 2.999,
+     "max": 3.129
+    },
+    "cpu_ms": {
+     "median": 2.918,
+     "mean": 2.923,
+     "stdev": 0.029,
+     "p90": 2.963,
+     "min": 2.866,
+     "max": 2.978
+    },
+    "rss_kb_max": 17592,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "decaps:ML-KEM-768",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 2.718,
+     "mean": 2.728,
+     "stdev": 0.048,
+     "p90": 2.795,
+     "min": 2.647,
+     "max": 2.842
+    },
+    "cpu_ms": {
+     "median": 2.584,
+     "mean": 2.595,
+     "stdev": 0.041,
+     "p90": 2.652,
+     "min": 2.527,
+     "max": 2.697
+    },
+    "rss_kb_max": 17592,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "keygen:X25519",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.319,
+     "mean": 3.371,
+     "stdev": 0.199,
+     "p90": 3.612,
+     "min": 3.122,
+     "max": 3.94
+    },
+    "cpu_ms": {
+     "median": 3.151,
+     "mean": 3.196,
+     "stdev": 0.175,
+     "p90": 3.405,
+     "min": 2.987,
+     "max": 3.716
+    },
+    "rss_kb_max": 17592,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "derive:X25519",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 2.818,
+     "mean": 2.887,
+     "stdev": 0.213,
+     "p90": 3.154,
+     "min": 2.658,
+     "max": 3.663
+    },
+    "cpu_ms": {
+     "median": 2.659,
+     "mean": 2.715,
+     "stdev": 0.166,
+     "p90": 2.915,
+     "min": 2.522,
+     "max": 3.308
+    },
+    "rss_kb_max": 17592,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "keygen:ML-DSA-65",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.594,
+     "mean": 3.607,
+     "stdev": 0.087,
+     "p90": 3.69,
+     "min": 3.435,
+     "max": 3.913
+    },
+    "cpu_ms": {
+     "median": 3.412,
+     "mean": 3.434,
+     "stdev": 0.08,
+     "p90": 3.513,
+     "min": 3.293,
+     "max": 3.757
+    },
+    "rss_kb_max": 17592,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "sign:ML-DSA-65",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 4.271,
+     "mean": 4.407,
+     "stdev": 0.633,
+     "p90": 5.285,
+     "min": 3.709,
+     "max": 5.906
+    },
+    "cpu_ms": {
+     "median": 4.078,
+     "mean": 4.241,
+     "stdev": 0.615,
+     "p90": 5.071,
+     "min": 3.588,
+     "max": 5.764
+    },
+    "rss_kb_max": 17592,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "verify:ML-DSA-65",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 2.94,
+     "mean": 2.964,
+     "stdev": 0.079,
+     "p90": 3.072,
+     "min": 2.856,
+     "max": 3.221
+    },
+    "cpu_ms": {
+     "median": 2.816,
+     "mean": 2.829,
+     "stdev": 0.066,
+     "p90": 2.929,
+     "min": 2.74,
+     "max": 3.059
+    },
+    "rss_kb_max": 17720,
+    "note": "wall includes process start; subtract baseline_spawn for net",
+    "signature_bytes": 3309
+   },
+   {
+    "op": "keygen:RSA",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 40.846,
+     "mean": 49.264,
+     "stdev": 28.249,
+     "p90": 94.853,
+     "min": 14.784,
+     "max": 114.6
+    },
+    "cpu_ms": {
+     "median": 40.54,
+     "mean": 48.968,
+     "stdev": 28.239,
+     "p90": 94.542,
+     "min": 14.511,
+     "max": 114.305
+    },
+    "rss_kb_max": 17720,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "sign:RSA",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.767,
+     "mean": 3.769,
+     "stdev": 0.042,
+     "p90": 3.813,
+     "min": 3.677,
+     "max": 3.874
+    },
+    "cpu_ms": {
+     "median": 3.636,
+     "mean": 3.633,
+     "stdev": 0.033,
+     "p90": 3.673,
+     "min": 3.557,
+     "max": 3.711
+    },
+    "rss_kb_max": 17720,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "verify:RSA",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 2.708,
+     "mean": 2.714,
+     "stdev": 0.045,
+     "p90": 2.779,
+     "min": 2.647,
+     "max": 2.846
+    },
+    "cpu_ms": {
+     "median": 2.583,
+     "mean": 2.588,
+     "stdev": 0.035,
+     "p90": 2.643,
+     "min": 2.535,
+     "max": 2.707
+    },
+    "rss_kb_max": 17720,
+    "note": "wall includes process start; subtract baseline_spawn for net",
+    "signature_bytes": 256
+   },
+   {
+    "op": "tls_handshake:X25519+ec",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 4.503,
+     "mean": 4.534,
+     "stdev": 0.11,
+     "p90": 4.666,
+     "min": 4.39,
+     "max": 4.905
+    },
+    "cpu_ms": {
+     "median": 3.963,
+     "mean": 3.983,
+     "stdev": 0.085,
+     "p90": 4.072,
+     "min": 3.86,
+     "max": 4.29
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "tls_handshake:X25519MLKEM768+ec",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 4.715,
+     "mean": 4.787,
+     "stdev": 0.22,
+     "p90": 4.94,
+     "min": 4.616,
+     "max": 5.608
+    },
+    "cpu_ms": {
+     "median": 4.113,
+     "mean": 4.163,
+     "stdev": 0.198,
+     "p90": 4.245,
+     "min": 4.013,
+     "max": 4.903
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "tls_handshake:MLKEM768+ec",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 4.47,
+     "mean": 4.545,
+     "stdev": 0.187,
+     "p90": 4.746,
+     "min": 4.393,
+     "max": 5.406
+    },
+    "cpu_ms": {
+     "median": 3.968,
+     "mean": 4.018,
+     "stdev": 0.169,
+     "p90": 4.162,
+     "min": 3.894,
+     "max": 4.816
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "tls_handshake:X25519MLKEM768+dsa",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 6.296,
+     "mean": 6.424,
+     "stdev": 0.949,
+     "p90": 7.272,
+     "min": 5.197,
+     "max": 9.5
+    },
+    "cpu_ms": {
+     "median": 4.507,
+     "mean": 4.627,
+     "stdev": 0.311,
+     "p90": 5.069,
+     "min": 4.249,
+     "max": 5.286
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   }
+  ],
+  "finished_at": "2026-11-30T22:55:15+00:00",
+  "loadavg_end": 0.080078125
+ },
+ {
+  "started_at": "2026-11-30T22:55:15+00:00",
+  "environment": {
+   "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+   "cpus": 1,
+   "mem_mb": 1993,
+   "os": "Linux-7.3.4-x86_64-with-glibc2.35",
+   "python": "3.10.12",
+   "library": "OpenSSL 3.5.0 8 Apr 2025 (Library: OpenSSL 3.5.0 8 Apr 2025)",
+   "binary": "/tmp/t2/ossl/bin/openssl",
+   "loadavg_start": 0.080078125,
+   "conditions": {
+    "note": "idle sandbox"
+   }
+  },
+  "config": {
+   "iterations": 40,
+   "warmup": 3
+  },
+  "baseline": {
+   "op": "baseline_spawn(openssl version)",
+   "workload": "single-op",
+   "iterations": 40,
+   "warmup": 3,
+   "failures": 0,
+   "failure_rate": 0.0,
+   "wall_ms": {
+    "median": 1.658,
+    "mean": 1.669,
+    "stdev": 0.042,
+    "p90": 1.711,
+    "min": 1.602,
+    "max": 1.796
+   },
+   "cpu_ms": {
+    "median": 1.544,
+    "mean": 1.551,
+    "stdev": 0.034,
+    "p90": 1.599,
+    "min": 1.493,
+    "max": 1.651
+   },
+   "rss_kb_max": 18232,
+   "note": "wall includes process start; subtract baseline_spawn for net"
+  },
+  "results": [
+   {
+    "op": "keygen:ML-KEM-768",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.169,
+     "mean": 3.189,
+     "stdev": 0.064,
+     "p90": 3.224,
+     "min": 3.123,
+     "max": 3.455
+    },
+    "cpu_ms": {
+     "median": 3.045,
+     "mean": 3.058,
+     "stdev": 0.052,
+     "p90": 3.085,
+     "min": 2.996,
+     "max": 3.252
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "encaps:ML-KEM-768",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.012,
+     "mean": 3.057,
+     "stdev": 0.121,
+     "p90": 3.231,
+     "min": 2.962,
+     "max": 3.493
+    },
+    "cpu_ms": {
+     "median": 2.883,
+     "mean": 2.92,
+     "stdev": 0.102,
+     "p90": 3.053,
+     "min": 2.842,
+     "max": 3.286
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "decaps:ML-KEM-768",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 2.68,
+     "mean": 2.716,
+     "stdev": 0.078,
+     "p90": 2.847,
+     "min": 2.63,
+     "max": 2.921
+    },
+    "cpu_ms": {
+     "median": 2.554,
+     "mean": 2.584,
+     "stdev": 0.068,
+     "p90": 2.698,
+     "min": 2.509,
+     "max": 2.756
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "keygen:X25519",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.081,
+     "mean": 3.104,
+     "stdev": 0.094,
+     "p90": 3.166,
+     "min": 3.02,
+     "max": 3.613
+    },
+    "cpu_ms": {
+     "median": 2.955,
+     "mean": 2.974,
+     "stdev": 0.09,
+     "p90": 3.024,
+     "min": 2.901,
+     "max": 3.485
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "derive:X25519",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 2.673,
+     "mean": 2.668,
+     "stdev": 0.043,
+     "p90": 2.722,
+     "min": 2.6,
+     "max": 2.8
+    },
+    "cpu_ms": {
+     "median": 2.539,
+     "mean": 2.537,
+     "stdev": 0.034,
+     "p90": 2.577,
+     "min": 2.481,
+     "max": 2.61
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "keygen:ML-DSA-65",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.356,
+     "mean": 3.366,
+     "stdev": 0.059,
+     "p90": 3.442,
+     "min": 3.286,
+     "max": 3.55
+    },
+    "cpu_ms": {
+     "median": 3.219,
+     "mean": 3.23,
+     "stdev": 0.045,
+     "p90": 3.276,
+     "min": 3.164,
+     "max": 3.389
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "sign:ML-DSA-65",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 4.37,
+     "mean": 4.461,
+     "stdev": 0.54,
+     "p90": 5.102,
+     "min": 3.714,
+     "max": 5.796
+    },
+    "cpu_ms": {
+     "median": 4.237,
+     "mean": 4.314,
+     "stdev": 0.537,
+     "p90": 4.938,
+     "min": 3.591,
+     "max": 5.644
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "verify:ML-DSA-65",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 2.931,
+     "mean": 2.946,
+     "stdev": 0.053,
+     "p90": 3.027,
+     "min": 2.863,
+     "max": 3.053
+    },
+    "cpu_ms": {
+     "median": 2.8,
+     "mean": 2.816,
+     "stdev": 0.046,
+     "p90": 2.886,
+     "min": 2.746,
+     "max": 2.905
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net",
+    "signature_bytes": 3309
+   },
+   {
+    "op": "keygen:RSA",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 39.81,
+     "mean": 49.22,
+     "stdev": 29.048,
+     "p90": 81.885,
+     "min": 14.004,
+     "max": 169.505
+    },
+    "cpu_ms": {
+     "median": 39.523,
+     "mean": 48.92,
+     "stdev": 29.03,
+     "p90": 81.547,
+     "min": 13.732,
+     "max": 169.187
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "sign:RSA",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 3.804,
+     "mean": 3.866,
+     "stdev": 0.149,
+     "p90": 4.045,
+     "min": 3.721,
+     "max": 4.324
+    },
+    "cpu_ms": {
+     "median": 3.655,
+     "mean": 3.708,
+     "stdev": 0.12,
+     "p90": 3.878,
+     "min": 3.59,
+     "max": 4.068
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "verify:RSA",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 2.763,
+     "mean": 2.763,
+     "stdev": 0.047,
+     "p90": 2.825,
+     "min": 2.68,
+     "max": 2.862
+    },
+    "cpu_ms": {
+     "median": 2.63,
+     "mean": 2.627,
+     "stdev": 0.04,
+     "p90": 2.676,
+     "min": 2.549,
+     "max": 2.696
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net",
+    "signature_bytes": 256
+   },
+   {
+    "op": "tls_handshake:X25519+ec",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 4.568,
+     "mean": 4.622,
+     "stdev": 0.201,
+     "p90": 4.905,
+     "min": 4.355,
+     "max": 5.356
+    },
+    "cpu_ms": {
+     "median": 4.017,
+     "mean": 4.049,
+     "stdev": 0.151,
+     "p90": 4.257,
+     "min": 3.834,
+     "max": 4.61
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "tls_handshake:X25519MLKEM768+ec",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 4.922,
+     "mean": 4.95,
+     "stdev": 0.236,
+     "p90": 5.25,
+     "min": 4.64,
+     "max": 5.55
+    },
+    "cpu_ms": {
+     "median": 4.255,
+     "mean": 4.3,
+     "stdev": 0.211,
+     "p90": 4.65,
+     "min": 4.053,
+     "max": 4.823
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "tls_handshake:MLKEM768+ec",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 4.416,
+     "mean": 4.422,
+     "stdev": 0.039,
+     "p90": 4.48,
+     "min": 4.37,
+     "max": 4.53
+    },
+    "cpu_ms": {
+     "median": 3.916,
+     "mean": 3.92,
+     "stdev": 0.03,
+     "p90": 3.961,
+     "min": 3.873,
+     "max": 3.99
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   },
+   {
+    "op": "tls_handshake:X25519MLKEM768+dsa",
+    "workload": "single-op",
+    "iterations": 40,
+    "warmup": 3,
+    "failures": 0,
+    "failure_rate": 0.0,
+    "wall_ms": {
+     "median": 5.879,
+     "mean": 6.091,
+     "stdev": 0.773,
+     "p90": 7.355,
+     "min": 5.131,
+     "max": 8.495
+    },
+    "cpu_ms": {
+     "median": 4.299,
+     "mean": 4.33,
+     "stdev": 0.133,
+     "p90": 4.426,
+     "min": 4.172,
+     "max": 4.91
+    },
+    "rss_kb_max": 18232,
+    "note": "wall includes process start; subtract baseline_spawn for net"
+   }
+  ],
+  "finished_at": "2026-11-30T22:55:20+00:00",
+  "loadavg_end": 0.15380859375
+ }
+]
