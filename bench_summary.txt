@@ -1,0 +1,18 @@
+baseline spawn median ms 1.646 1.658
+op                                         run1 net ms run2 net ms  cpu ms  rssMB fail
+keygen:ML-KEM-768                                 1.56        1.51     3.1   17.2    0
+encaps:ML-KEM-768                                 1.41        1.35     2.9   17.2    0
+decaps:ML-KEM-768                                 1.07        1.02     2.6   17.2    0
+keygen:X25519                                     1.67        1.42     3.2   17.2    0
+derive:X25519                                     1.17        1.02     2.7   17.2    0
+keygen:ML-DSA-65                                  1.95        1.70     3.4   17.2    0
+sign:ML-DSA-65                                    2.62        2.71     4.1   17.2    0
+verify:ML-DSA-65                                  1.29        1.27     2.8   17.3    0
+keygen:RSA                                       39.20       38.15    40.5   17.3    0
+sign:RSA                                          2.12        2.15     3.6   17.3    0
+verify:RSA                                        1.06        1.10     2.6   17.3    0
+tls_handshake:X25519+ec                           2.86        2.91     4.0   17.8    0
+tls_handshake:X25519MLKEM768+ec                   3.07        3.26     4.1   17.8    0
+tls_handshake:MLKEM768+ec                         2.82        2.76     4.0   17.8    0
+tls_handshake:X25519MLKEM768+dsa                  4.65        4.22     4.5   17.8    0
+{'comparable': True, 'reasons': [], 'ratios': {'keygen:ML-KEM-768': 0.97, 'encaps:ML-KEM-768': 0.96, 'decaps:ML-KEM-768': 0.95, 'keygen:X25519': 0.85, 'derive:X25519': 0.87, 'keygen:ML-DSA-65': 0.87, 'sign:ML-DSA-65': 1.03, 'verify:ML-DSA-65': 0.98, 'keygen:RSA': 0.97, 'sign:RSA': 1.01, 'verify:RSA': 1.04, 'tls_handshake:X25519+ec': 1.02, 'tls_handshake:X25519MLKEM768+ec': 1.06, 'tls_handshake:MLKEM768+ec': 0.98, 'tls_handshake:X25519MLKEM768+dsa': 0.91}, 'note': 'ratios of (median wall - baseline spawn); includes process-start noise'}
