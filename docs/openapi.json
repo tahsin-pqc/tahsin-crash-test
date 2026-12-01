@@ -77,6 +77,90 @@
     }
    }
   },
+  "/auth/mfa/setup": {
+   "post": {
+    "summary": "Mfa Setup",
+    "operationId": "mfa_setup_auth_mfa_setup_post",
+    "parameters": [
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/mfa/enable": {
+   "post": {
+    "summary": "Mfa Enable",
+    "operationId": "mfa_enable_auth_mfa_enable_post",
+    "parameters": [
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Code"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/users": {
    "post": {
     "summary": "Add User",
@@ -952,6 +1036,19 @@
     ],
     "title": "Body_upload_projects__pid__imports_post"
    },
+   "Code": {
+    "properties": {
+     "code": {
+      "type": "string",
+      "title": "Code"
+     }
+    },
+    "type": "object",
+    "required": [
+     "code"
+    ],
+    "title": "Code"
+   },
    "Cred": {
     "properties": {
      "email": {
@@ -961,6 +1058,14 @@
      "password": {
       "type": "string",
       "title": "Password"
+     },
+     "totp": {
+      "type": "string",
+      "title": "Totp"
+     },
+     "recovery_code": {
+      "type": "string",
+      "title": "Recovery Code"
      }
     },
     "type": "object",
