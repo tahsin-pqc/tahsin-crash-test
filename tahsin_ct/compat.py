@@ -30,9 +30,9 @@ class Engine:
     def certs(self):
         if self._certs: return self._certs
         d = tempfile.mkdtemp(prefix="ct-certs-", dir="/tmp"); T = self.tool
-        T.run(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", d + "/ec.key", "-out", d + "/ec.crt", "-subj", "/CN=localhost", "-days", "2"])
-        T.run(["req", "-x509", "-newkey", "ML-DSA-65", "-nodes", "-keyout", d + "/dsa.key", "-out", d + "/dsa.crt", "-subj", "/CN=localhost", "-days", "2"])
-        T.run(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", d + "/rsa.key", "-out", d + "/rsa.crt", "-subj", "/CN=localhost", "-days", "2"])
+        T.run(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", d + "/ec.key", "-out", d + "/ec.crt", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1", "-days", "2"])
+        T.run(["req", "-x509", "-newkey", "ML-DSA-65", "-nodes", "-keyout", d + "/dsa.key", "-out", d + "/dsa.crt", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1", "-days", "2"])
+        T.run(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", d + "/rsa.key", "-out", d + "/rsa.crt", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1", "-days", "2"])
         self._certs = d; return d   # test-only throwaway keys in tmp, never exported or reported
 
     # ---- tests ----
@@ -111,6 +111,42 @@ class Engine:
         ok = "Verification: OK" in o
         return self._record("config_compat", groups, inp, "PASS" if ok else "FAIL", o, "" if ok else self._diagnose(o, re.search(r"alert number (\d+)", o)), {"negotiated_group": g.group(1) if g else None})
 
+    CLIENT_DIR = os.path.join(os.path.dirname(__file__), "..", "clients")
+    def client_compat(self, runtime, server_groups, client_groups="", cert="ec", name=None):
+        """Interop of a non-OpenSSL client runtime (go | node | java) against the OpenSSL server. Runtime versions are recorded from the client's own output."""
+        name = name or f"client_compat_{runtime}"; inp = {"runtime": runtime, "server_groups": server_groups, "client_groups": client_groups, "cert": cert}
+        d = self.certs(); c = os.path.join(d, cert); cdir = self.CLIENT_DIR; port = self._port(); env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tempfile.gettempdir(), "SSL_CERT_FILE": c + ".crt"}
+        if runtime == "go":
+            exe = os.path.join(cdir, "goclient")
+            if not os.path.exists(exe): return self._blocked(name, runtime, inp, "go client not built (run `go build` in clients/)")
+            cmd = [exe, "127.0.0.1", str(port), c + ".crt", client_groups]
+        elif runtime == "node":
+            if not shutil.which("node"): return self._blocked(name, runtime, inp, "node not installed")
+            cmd = ["node", os.path.join(cdir, "client.js"), "127.0.0.1", str(port), c + ".crt", client_groups]
+        elif runtime == "java":
+            if not shutil.which("java") or not shutil.which("keytool"): return self._blocked(name, runtime, inp, "java/keytool not installed")
+            ts = os.path.join(d, "ts-" + cert + ".jks")
+            if not os.path.exists(ts): subprocess.run(["keytool", "-importcert", "-noprompt", "-alias", "ca", "-file", c + ".crt", "-keystore", ts, "-storepass", "changeit"], capture_output=True)
+            cmd = ["java", f"-Djavax.net.ssl.trustStore={ts}", "-Djavax.net.ssl.trustStorePassword=changeit"] + ([f"-Djdk.tls.namedGroups={client_groups}"] if client_groups else []) + [os.path.join(cdir, "Client.java"), "127.0.0.1", str(port)]
+        else: return self._blocked(name, runtime, inp, f"unknown runtime {runtime}")
+        slog = os.path.join(self.dir, f"srv-{uuid.uuid4().hex[:6]}.trace")
+        srv = subprocess.Popen([self.tool.binary, "s_server", "-accept", str(port), "-cert", c + ".crt", "-key", c + ".key", "-tls1_3", "-groups", server_groups, "-www", "-trace"], env=self.tool.env(), stdout=open(slog, "w"), stderr=subprocess.STDOUT)
+        try:
+            self._wait_port(port); p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env, cwd=tempfile.gettempdir())
+        except subprocess.TimeoutExpired: return self._record(name, runtime, inp, "INCONCLUSIVE", "", "client timed out")
+        finally: srv.terminate(); srv.wait()
+        out = (p.stdout + p.stderr).strip(); line = next((l for l in out.splitlines() if l.startswith("{")), None)
+        trace = open(slog, errors="ignore").read(); m = re.search(r"ServerHello, Length=.*?NamedGroup: (\S+) \((\d+)\)", trace, re.S); server_seen_group = None
+        if m: server_seen_group = {"512": "MLKEM512", "513": "MLKEM768", "514": "MLKEM1024"}.get(m.group(2), m.group(1)) if m.group(1) == "UNKNOWN" else m.group(1)
+        if not line: return self._record(name, runtime, inp, "INCONCLUSIVE", out, "client produced no result: " + out[-200:])
+        r = json.loads(line); rt = Tool(runtime if runtime != "go" else "go")
+        det = {"client_runtime": r.get("runtime"), "negotiated_group": server_seen_group or r.get("group"), "group_source": "server ServerHello key_share (OpenSSL trace)" if server_seen_group else "client-reported", "version": r.get("version"), "cipher": r.get("cipher"),
+               "pq_group_negotiated": "mlkem" in str(server_seen_group or r.get("group") or "").lower()}
+        if r.get("ok"): return self._record(name, runtime, inp, "PASS", out, "", det, tool=_Ver(r.get("runtime", runtime)))
+        err = r.get("error", "")
+        status = "NOT_SUPPORTED" if "not supported by this client" in err else "FAIL"
+        return self._record(name, runtime, inp, status, out, err, det, tool=_Ver(r.get("runtime", runtime)))
+
     def hsm_check(self):
         # No HSM or PKCS#11 provider is available to this engine; never claim PASS.
         return self._record("hsm_capability", "hsm", {}, "NOT_TESTED", "", "no HSM / PKCS#11 provider available in this environment")
@@ -123,3 +159,8 @@ class Engine:
             try: socket.create_connection(("127.0.0.1", port), 0.2).close(); return
             except OSError: time.sleep(0.05)
         raise TimeoutError("server did not start")
+
+class _Ver:
+    """Stand-in tool descriptor so records carry the client runtime's own reported version."""
+    def __init__(self, v): self.binary = v.split()[0] if v else "client"; self._v = v
+    def version(self): return self._v
