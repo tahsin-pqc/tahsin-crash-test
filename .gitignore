@@ -8,3 +8,6 @@ demo_out/
 certs/
 *.pem
 *.key
+ui/dist/
+ui/node_modules/
+clients/goclient
