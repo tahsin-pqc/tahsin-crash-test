@@ -38,7 +38,8 @@ class EvidenceLog:
     def entry_hash(self, seq):
         r = self.db.execute("SELECT hash FROM log WHERE seq=?", (seq,)).fetchone(); return r[0] if r else None
 
-def reports(log, project, inv, findings, plan, results, bench, out_dir, scenario_versions=None):
+def reports(log, project, inv, findings, plan, results, bench, out_dir, scenario_versions=None, sign=None):
+    """sign = (key_dir, tool) to also write a signed manifest."""
     """Writes report.json (technical, full) and report_technical.pdf / report_executive.pdf. Returns paths and the evidence head hash they embed."""
     os.makedirs(out_dir, exist_ok=True); head = log.head(); ver = log.verify()
     tool_versions = sorted({r["tool_version"] for r in results})
@@ -51,7 +52,11 @@ def reports(log, project, inv, findings, plan, results, bench, out_dir, scenario
            "findings": [f.to_dict() for f in findings], "plan": plan, "benchmark": bench,
            "limitations": ["Lab tests on loopback with process-level isolation; not production.", "Timings include process start and are relative only.", "Effort and team assignments are default planning assumptions."]}
     jp = os.path.join(out_dir, "report.json"); json.dump(doc, open(jp, "w"), indent=1, default=str)
-    return {"json": jp, "doc": doc, **_pdfs(doc, out_dir)}
+    out = {"json": jp, "doc": doc, **_pdfs(doc, out_dir)}
+    if sign:
+        from . import signing
+        out["manifest"] = signing.sign_dir(out_dir, sign[0], ["report.json", "report_executive.pdf", "report_technical.pdf"], head, sign[1], tool_versions)
+    return out
 
 def _pdfs(doc, out):
     from reportlab.lib.pagesizes import A4; from reportlab.lib.styles import getSampleStyleSheet; from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak; from reportlab.lib import colors
