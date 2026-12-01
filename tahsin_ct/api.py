@@ -1,8 +1,9 @@
 """Module: Organization & Project Management + HTTP API (FastAPI). Tenant isolation by org_id on every query; RBAC; explicit job approval."""
 import json, os, secrets, time, uuid, tempfile, shutil
-from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Header
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Header, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from . import db as D, discovery, security, graph as G, scenarios as S, analyzer, planner, evidence, bench as B
+from . import mfa as M, db as D, discovery, security, graph as G, scenarios as S, analyzer, planner, evidence, bench as B
 from .compat import Engine
 from .runner import Tool
 from .model import now
@@ -20,15 +21,26 @@ class State:
         if pid not in self.logs: self.logs[pid] = evidence.EvidenceLog(os.path.join(self.work, f"evidence-{pid}.db"))
         return self.logs[pid]
 
-class Cred(BaseModel): email: str; password: str
+class Cred(BaseModel): email: str; password: str; totp: str = None; recovery_code: str = None
+class Code(BaseModel): code: str
 class OrgIn(BaseModel): name: str; admin_email: str; admin_password: str
 class UserIn(BaseModel): email: str; password: str; role: str
 class ProjIn(BaseModel): name: str
 class JobIn(BaseModel): type: str; params: dict = {}
 class Retention(BaseModel): retention_days: int
 
-def create_app(dbpath="tahsin.db", key_path="tahsin.key", ossl="openssl", ossl_lib=None, workdir="work"):
+def create_app(dbpath=os.environ.get("TAHSIN_DB_URL") or "tahsin.db", key_path="tahsin.key", ossl="openssl", ossl_lib=None, workdir="work", limits=None, redis_url=None):
+    L = {"login_fail_limit": 5, "login_window": 900, "lockout": 900, "api_per_min": 300, "heavy_per_min": 20, **(limits or {})}; lim = M.RedisLimiter(redis_url or os.environ["TAHSIN_REDIS_URL"]) if (redis_url or os.environ.get("TAHSIN_REDIS_URL")) else M.Limiter()
     st = State(dbpath, key_path, ossl, ossl_lib, workdir); app = FastAPI(title="Tahsin Crash-Test Engine", version="0.1-spike"); app.state.st = st
+
+    @app.middleware("http")
+    async def rate_limit(request: Request, call_next):
+        who = (request.headers.get("authorization") or "")[-16:] or (request.client.host if request.client else "anon")
+        heavy = request.method == "POST" and any(x in request.url.path for x in ("/imports", "/jobs", "/report"))
+        for key, limit in ((f"api:{who}", L["api_per_min"]),) + (((f"heavy:{who}", L["heavy_per_min"]),) if heavy else ()):
+            ok, ra = lim.hit(key, limit, 60)
+            if not ok: return JSONResponse({"detail": "rate limit exceeded"}, status_code=429, headers={"Retry-After": str(ra)})
+        return await call_next(request)
 
     def user(authorization: str = Header(None)):
         if not authorization or not authorization.lower().startswith("bearer "): raise HTTPException(401, "missing bearer token")
@@ -42,8 +54,8 @@ def create_app(dbpath="tahsin.db", key_path="tahsin.key", ossl="openssl", ossl_l
         if not r: raise HTTPException(404, "project not found")
         return r
     def inventory(u, pid):
-        inv = discovery.Inventory(); fn = {"cbom": discovery.import_cyclonedx, "sbom": discovery.import_sbom, "tls": discovery.import_tls_report, "openssl_config": discovery.import_openssl_config, "scanner": discovery.import_scanner_report}
-        for fnm, fmt, blob in st.db.execute("SELECT filename,fmt,blob FROM uploads WHERE project_id=? AND org_id=? ORDER BY uploaded_at,rowid", (pid, u["org"])): fn[fmt](inv, fnm, st.f.decrypt(blob))
+        inv = discovery.Inventory(); fn = {"cbom": discovery.import_cyclonedx, "sbom": discovery.import_sbom, "tls": discovery.import_tls_report, "openssl_config": discovery.import_openssl_config, "scanner": discovery.import_scanner_report, "spdx": discovery.import_spdx}
+        for fnm, fmt, blob in st.db.execute("SELECT filename,fmt,blob FROM uploads WHERE project_id=? AND org_id=? ORDER BY uploaded_at,seq", (pid, u["org"])): fn[fmt](inv, fnm, st.f.decrypt(blob))
         return inv
 
     @app.post("/orgs")
@@ -51,21 +63,57 @@ def create_app(dbpath="tahsin.db", key_path="tahsin.key", ossl="openssl", ossl_l
         oid = "org-" + uuid.uuid4().hex[:8]; uid = "u-" + uuid.uuid4().hex[:8]; s, h = D.hash_pw(o.admin_password)
         if len(o.admin_password) < 12: raise HTTPException(422, "password must be at least 12 characters")
         try:
-            st.db.execute("INSERT INTO orgs VALUES(?,?,?,365)", (oid, o.name, now())); st.db.execute("INSERT INTO users VALUES(?,?,?,?,?,?,?)", (uid, oid, o.admin_email.lower(), "admin", s, h, now())); st.db.commit()
+            st.db.execute("INSERT INTO orgs VALUES(?,?,?,365)", (oid, o.name, now())); st.db.execute("INSERT INTO users(id,org_id,email,role,pwd_salt,pwd_hash,created_at) VALUES(?,?,?,?,?,?,?)", (uid, oid, o.admin_email.lower(), "admin", s, h, now())); st.db.commit()
         except Exception: st.db.rollback(); raise HTTPException(409, "email already registered")
         st.audit(oid, uid, "org.create", o.name); return {"org_id": oid, "admin_user_id": uid}
     @app.post("/auth/login")
-    def login(c: Cred):
-        r = st.db.execute("SELECT id,org_id,pwd_salt,pwd_hash FROM users WHERE email=?", (c.email.lower(),)).fetchone()
-        if not r or not D.check_pw(c.password, r[2], r[3]): st.audit(None, None, "login.fail", c.email); raise HTTPException(401, "bad credentials")
+    def login(c: Cred, request: Request):
+        ip = request.client.host if request.client else "?"; keys = (f"login:email:{c.email.lower()}", f"login:ip:{ip}")
+        for k in keys:
+            ok, ra = lim.hit(k + ":attempts", 50, L["login_window"])   # hard cap on attempts, successful or not
+            until = lim.locked_until(k)
+            if until > time.time() or not ok: st.audit(None, None, "login.throttled", c.email); raise HTTPException(429, "too many attempts", headers={"Retry-After": str(max(int(until - time.time()), ra, 1))})
+        def fail(why):
+            for k in keys:
+                ok, _ = lim.hit(k + ":fails", L["login_fail_limit"], L["login_window"])
+                if not ok: lim.lock_out(k, L["lockout"])
+            st.audit(None, None, "login.fail", f"{c.email}:{why}"); raise HTTPException(401, "bad credentials")
+        r = st.db.execute("SELECT id,org_id,pwd_salt,pwd_hash,mfa_enabled,mfa_secret,mfa_last_step FROM users WHERE email=?", (c.email.lower(),)).fetchone()
+        if not r or not D.check_pw(c.password, r[2], r[3]): fail("password")
+        if r[4]:
+            if c.recovery_code:
+                h = D.tok_hash(c.recovery_code.strip().lower()); row = st.db.execute("SELECT 1 FROM recovery_codes WHERE user_id=? AND code_hash=? AND used_at IS NULL", (r[0], h)).fetchone()
+                if not row: fail("recovery")
+                st.db.execute("UPDATE recovery_codes SET used_at=? WHERE user_id=? AND code_hash=?", (now(), r[0], h)); st.db.commit(); st.audit(r[1], r[0], "mfa.recovery_used")
+            else:
+                if not c.totp: raise HTTPException(401, "mfa_required")
+                step = M.verify(st.f.decrypt(r[5]).decode(), c.totp, r[6])
+                if step is None: fail("totp")
+                st.db.execute("UPDATE users SET mfa_last_step=? WHERE id=?", (step, r[0])); st.db.commit()
+        for k in keys: lim.reset(k + ":fails")
         t = secrets.token_urlsafe(32); st.db.execute("INSERT INTO sessions VALUES(?,?,?)", (D.tok_hash(t), r[0], time.time() + SESSION_TTL)); st.db.commit(); st.audit(r[1], r[0], "login"); return {"token": t, "expires_in": SESSION_TTL}
+    @app.post("/auth/mfa/setup")
+    def mfa_setup(u=Depends(user)):
+        em = st.db.execute("SELECT email,mfa_enabled FROM users WHERE id=?", (u["id"],)).fetchone()
+        if em[1]: raise HTTPException(409, "MFA already enabled")
+        sec = M.new_secret(); st.db.execute("UPDATE users SET mfa_secret=? WHERE id=?", (st.f.encrypt(sec.encode()), u["id"])); st.db.commit()
+        return {"secret": sec, "otpauth_uri": M.otpauth_uri(sec, em[0]), "note": "shown once; confirm with /auth/mfa/enable"}
+    @app.post("/auth/mfa/enable")
+    def mfa_enable(c: Code, u=Depends(user)):
+        r = st.db.execute("SELECT mfa_secret,mfa_enabled FROM users WHERE id=?", (u["id"],)).fetchone()
+        if not r[0] or r[1]: raise HTTPException(409, "run setup first (or already enabled)")
+        step = M.verify(st.f.decrypt(r[0]).decode(), c.code)
+        if step is None: raise HTTPException(422, "code incorrect")
+        codes = M.recovery_codes(); st.db.execute("UPDATE users SET mfa_enabled=1, mfa_last_step=? WHERE id=?", (step, u["id"]))
+        st.db.executemany("INSERT INTO recovery_codes(user_id,code_hash) VALUES(?,?)", [(u["id"], D.tok_hash(x)) for x in codes]); st.db.commit(); st.audit(u["org"], u["id"], "mfa.enable")
+        return {"recovery_codes": codes, "note": "store these now; each works once; they are not shown again"}
     @app.post("/users")
     def add_user(i: UserIn, u=Depends(user)):
         need(u, "user:create")
         if i.role not in ROLES: raise HTTPException(422, "bad role")
         if len(i.password) < 12: raise HTTPException(422, "password must be at least 12 characters")
         s, h = D.hash_pw(i.password); uid = "u-" + uuid.uuid4().hex[:8]
-        try: st.db.execute("INSERT INTO users VALUES(?,?,?,?,?,?,?)", (uid, u["org"], i.email.lower(), i.role, s, h, now())); st.db.commit()
+        try: st.db.execute("INSERT INTO users(id,org_id,email,role,pwd_salt,pwd_hash,created_at) VALUES(?,?,?,?,?,?,?)", (uid, u["org"], i.email.lower(), i.role, s, h, now())); st.db.commit()
         except Exception: st.db.rollback(); raise HTTPException(409, "email already registered")
         st.audit(u["org"], u["id"], "user.create", f"{i.email}:{i.role}"); return {"user_id": uid}
     @app.post("/projects")
@@ -80,11 +128,11 @@ def create_app(dbpath="tahsin.db", key_path="tahsin.key", ossl="openssl", ossl_l
         need(u, "import"); proj(u, pid); data = await file.read(security.MAX_UPLOAD + 1)
         try: security.validate_upload(file.filename or "", data)
         except security.UploadRejected as e: st.audit(u["org"], u["id"], "upload.rejected", str(e)); raise HTTPException(422, str(e))
-        if fmt not in ("cbom", "sbom", "tls", "openssl_config", "scanner"): raise HTTPException(422, "unknown fmt")
+        if fmt not in ("cbom", "sbom", "tls", "openssl_config", "scanner", "spdx"): raise HTTPException(422, "unknown fmt")
         trial = discovery.Inventory()
-        try: {"cbom": discovery.import_cyclonedx, "sbom": discovery.import_sbom, "tls": discovery.import_tls_report, "openssl_config": discovery.import_openssl_config, "scanner": discovery.import_scanner_report}[fmt](trial, file.filename, data)
+        try: {"cbom": discovery.import_cyclonedx, "sbom": discovery.import_sbom, "tls": discovery.import_tls_report, "openssl_config": discovery.import_openssl_config, "scanner": discovery.import_scanner_report, "spdx": discovery.import_spdx}[fmt](trial, file.filename, data)
         except ValueError as e: raise HTTPException(422, str(e))
-        st.db.execute("INSERT INTO uploads VALUES(?,?,?,?,?,?,?,?,?)", (uuid.uuid4().hex[:10], pid, u["org"], file.filename, fmt, __import__("hashlib").sha256(data).hexdigest(), st.f.encrypt(data), u["id"], now())); st.db.commit()
+        st.db.execute("INSERT INTO uploads(id,project_id,org_id,filename,fmt,sha256,blob,uploaded_by,uploaded_at,seq) VALUES(?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(seq),0)+1 FROM uploads))", (uuid.uuid4().hex[:10], pid, u["org"], file.filename, fmt, __import__("hashlib").sha256(data).hexdigest(), st.f.encrypt(data), u["id"], now())); st.db.commit()
         src = list(trial.sources.values())[0]; st.log(pid).append("source_import", {"file": file.filename, "sha256": src["sha256"], "format": src["format"]}, pid); st.audit(u["org"], u["id"], "import", f"{pid}:{file.filename}")
         return {"source": src, "assets": len(trial.assets), "unsupported_retained": len(trial.unsupported)}
     @app.get("/projects/{pid}/assets")
@@ -152,6 +200,10 @@ def create_app(dbpath="tahsin.db", key_path="tahsin.key", ossl="openssl", ossl_l
     @app.get("/projects/{pid}/report")
     def report(pid: str, u=Depends(user)):
         need(u, "read"); proj(u, pid); return _report(st, u, pid, inventory(u, pid))
+    _ui = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui", "dist")
+    if os.path.isdir(_ui):
+        from fastapi.staticfiles import StaticFiles
+        app.mount("/ui", StaticFiles(directory=_ui, html=True), name="ui")
     return app
 
 def _suite(st, pid, params):
@@ -160,6 +212,7 @@ def _suite(st, pid, params):
     out.append(e.library_runtime("3.5.0"))
     for g, c in params.get("handshakes", [["X25519", "ec"], ["X25519MLKEM768", "ec"], ["X25519MLKEM768", "dsa"]]): out.append(e.tls_handshake(g, cert=c))
     out.append(e.tls_handshake("MLKEM768", server_groups="X25519", name="fixture-pq-client-vs-classical-server"))
+    for rt in params.get("clients", []): out.append(e.client_compat(rt, "X25519MLKEM768:X25519"))
     out.append(e.hsm_check()); return [r.to_dict() for r in out]
 def _run_job(st, pid, typ, params):
     if typ == "compat_suite":
@@ -168,10 +221,15 @@ def _run_job(st, pid, typ, params):
         return {"results": rs}
     b = B.Bench(st.tool, iterations=params.get("iterations", 20), warmup=2, conditions=params.get("conditions", {}))
     e = Engine(st.tool, os.path.join(st.work, "ev-bench")); res = b.run_suite(certdir=e.certs(), handshakes=[("X25519", "ec"), ("X25519MLKEM768", "ec")]); st.log(pid).append("benchmark", {"summary": [(r["op"], r["wall_ms"]) for r in res["results"]], "env": res["environment"]}, pid); return res
+def _signer(st):
+    from . import signing
+    kd = os.path.join(st.work, "signing-keys")
+    if not os.path.exists(os.path.join(kd, "ed25519.key")): signing.gen_keys(kd, st.tool)
+    return (kd, st.tool)
 def _report(st, u, pid, inv):
     rows = st.db.execute("SELECT type,result FROM jobs WHERE project_id=? AND org_id=? AND status='done' ORDER BY created_at", (pid, u["org"])).fetchall()
     results = [r for t, res in rows if t == "compat_suite" for r in json.loads(res)["results"]]; bench = next((json.loads(res) for t, res in reversed(rows) if t == "benchmark"), None)
     sc = st.db.execute("SELECT body FROM scenario_versions WHERE project_id=? ORDER BY created_at DESC LIMIT 1", (pid,)).fetchone(); sc = json.loads(sc[0]) if sc else None
     g = G.DepGraph(inv).build(); F = analyzer.analyze(inv, g, sc, results); plan = planner.build_plan(sc or {}, F, {"project": pid})
     for f in F: st.log(pid).append("finding", f.to_dict(), pid)
-    out = evidence.reports(st.log(pid), pid, inv, F, plan, results, bench, os.path.join(st.work, f"report-{pid}")); return {"json_path": out["json"], "executive_pdf": out["executive_pdf"], "technical_pdf": out["technical_pdf"], "verdict": out["doc"]["verdict"], "chain": out["doc"]["chain_verified"]}
+    out = evidence.reports(st.log(pid), pid, inv, F, plan, results, bench, os.path.join(st.work, f"report-{pid}"), sign=_signer(st)); return {"json_path": out["json"], "executive_pdf": out["executive_pdf"], "technical_pdf": out["technical_pdf"], "verdict": out["doc"]["verdict"], "signed": bool(out.get("manifest")), "public_keys_dir": os.path.join(st.work, "signing-keys"), "chain": out["doc"]["chain_verified"]}
