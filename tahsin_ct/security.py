@@ -12,7 +12,7 @@ class UploadRejected(Exception): pass
 def contains_private_key(data: bytes) -> bool:
     return bool(PRIVATE_KEY_RE.search(data.decode("utf-8", "ignore")))
 
-def validate_upload(name: str, data: bytes, allowed_ext=(".json", ".txt", ".log", ".cnf", ".xml")):
+def validate_upload(name: str, data: bytes, allowed_ext=(".json", ".txt", ".log", ".cnf", ".xml", ".spdx")):
     if len(data) > MAX_UPLOAD: raise UploadRejected(f"file too large ({len(data)} > {MAX_UPLOAD})")
     if not any(name.lower().endswith(e) for e in allowed_ext): raise UploadRejected(f"extension not allowed: {name}")
     if "/" in name or "\\" in name or ".." in name: raise UploadRejected("path characters in filename")
