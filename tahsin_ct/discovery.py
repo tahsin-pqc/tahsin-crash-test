@@ -126,8 +126,11 @@ def import_openssl_config(inv, name, data: bytes):
 def import_scanner_report(inv, name, data: bytes):
     """Generic approved-scanner JSON: {"scanner":..,"findings":[{"type","name","location",...}]}. Unknown shapes are retained, not dropped."""
     security.validate_upload(name, data)
+    if data.lstrip()[:1] == b"<": return _nmap(inv, name, data)
     try: d = json.loads(data)
     except Exception as e: raise ValueError(f"not valid JSON: {e}")
+    if isinstance(d, list) and d and all(isinstance(x, dict) and "id" in x and "finding" in x for x in d): return _testssl(inv, name, data, d)
+    if isinstance(d, dict) and "server_scan_results" in d and "sslyze_version" in d: return _sslyze(inv, name, data, d)
     src = _src(inv, name, data, "scanner-json")
     for i, f in enumerate(d.get("findings", []) if isinstance(d, dict) else []):
         loc = f"findings[{i}]"; t = f.get("type"); nm = f.get("name", "")
@@ -137,9 +140,160 @@ def import_scanner_report(inv, name, data: bytes):
         else: inv.keep_unsupported(src, loc, f, f"unknown finding type {t!r}")
     return {"source": src}
 
+def _nmap(inv, name, data: bytes):
+    """nmap -oX XML. A port is a TLS service when tunnel="ssl" or the service name is https/ssl-like (inferred, version unknown). ssl-enum-ciphers script output is tool-reported (confirmed). Other ports are not crypto assets and stay in the source file. ENTITY declarations / DOCTYPE internal subsets are refused (XXE and entity-expansion defence); the plain <!DOCTYPE nmaprun> real nmap emits is accepted."""
+    import xml.etree.ElementTree as ET
+    if re.search(rb"<!ENTITY|<!DOCTYPE[^>]*\[", data, re.I): raise ValueError("XML with ENTITY declarations or a DOCTYPE internal subset is refused")
+    try: root = ET.fromstring(data)
+    except ET.ParseError as e: raise ValueError(f"not valid XML: {e}")
+    if root.tag != "nmaprun": raise ValueError("XML is not an nmap report (root is not nmaprun)")
+    src = _src(inv, name, data, "nmap-xml"); hosts = set(); tlsver = {"TLSv1.0": "1.0", "TLSv1.1": "1.1", "TLSv1.2": "1.2", "TLSv1.3": "1.3", "SSLv3": "SSLv3"}
+    for hi, h in enumerate(root.iter("host")):
+        a = h.find("address"); addr = a.get("addr") if a is not None else "?"
+        for pt in h.iter("port"):
+            st = pt.find("state"); sv = pt.find("service"); port = pt.get("portid"); loc = f"host[{hi}] {addr}:{port}"
+            if st is None or st.get("state") != "open": continue
+            hosts.add(f"{addr}:{port}"); nm_ = sv.get("name", "") if sv is not None else ""
+            enum = [sc for sc in pt.findall("script") if sc.get("id") == "ssl-enum-ciphers"]
+            if (sv is not None and (sv.get("tunnel") == "ssl" or nm_ in ("https", "ssl"))) or enum:
+                inv.add(Asset(asset_key("protocol", "TLS", {"endpoint": f"{addr}:{port}"}), "protocol", "TLS", "unknown", {"type": "tls", "endpoint": f"{addr}:{port}", "version": "unknown"}, "inferred", CONFIDENCE["scanner"], [_prov(src, loc)], {"service": dict(sv.attrib) if sv is not None else {}}))
+            elif nm_ == "ssh":
+                inv.add(Asset(asset_key("protocol", "SSH", {"endpoint": f"{addr}:{port}"}), "protocol", "SSH", "unknown", {"type": "ssh", "endpoint": f"{addr}:{port}"}, "inferred", CONFIDENCE["scanner"], [_prov(src, loc)], {"service": dict(sv.attrib)}))
+            for sc in enum:
+                for vt in sc.findall("table"):
+                    v = tlsver.get(vt.get("key", ""))
+                    if v is None: inv.keep_unsupported(src, loc, {"key": vt.get("key")}, "unknown protocol table in ssl-enum-ciphers"); continue
+                    inv.add(Asset(asset_key("protocol", "TLS", {"version": v, "endpoint": f"{addr}:{port}"}), "protocol", "TLS", "unknown", {"version": v, "type": "tls", "endpoint": f"{addr}:{port}"}, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, loc)], {"table": vt.get("key")}))
+                    for ci in vt.iter("table"):
+                        if ci.get("key") != "ciphers": continue
+                        for c in ci.findall("table"):
+                            f = {e.get("key"): (e.text or "") for e in c.findall("elem")}
+                            if not f.get("name"): inv.keep_unsupported(src, loc, f, "cipher entry without name"); continue
+                            inv.add(Asset(asset_key("algorithm", f["name"], {"tls": vt.get("key")}), "algorithm", f["name"], "encryption", {"tls": vt.get("key"), "kex_info": f.get("kex_info"), "strength": f.get("strength")}, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, loc)], f))
+    return {"source": src, "hosts": sorted(hosts)}
+
 def add_manual(inv, kind, name, purpose="unknown", params=None, note=""):
     if kind not in KINDS: raise ValueError(f"unknown kind {kind}")
     if purpose not in PURPOSES: raise ValueError(f"unknown purpose {purpose}")
     data = json.dumps({"kind": kind, "name": name, "purpose": purpose, "params": params or {}, "note": note}, sort_keys=True).encode()
     src = _src(inv, "manual-entry", data, "manual")
     inv.add(Asset(asset_key(kind, name, params or {}), kind, name, purpose, params or {}, "confirmed", CONFIDENCE["manual"], [_prov(src, "manual")], {"note": note}))
+
+
+def _spdx_tagvalue(data: bytes) -> dict:
+    """SPDX 2.x tag-value -> the same dict shape as 2.x JSON. Only package-level tags and relationships are read; files and licences are ignored (not imported)."""
+    try: text = data.decode("utf-8")
+    except UnicodeDecodeError: raise ValueError("tag-value file is not UTF-8")
+    d = {"packages": [], "relationships": []}; cur = None
+    for ln in text.splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith("#") or ":" not in ln: continue
+        k, v = (x.strip() for x in ln.split(":", 1))
+        if k == "SPDXVersion": d["spdxVersion"] = v
+        elif k == "PackageName": cur = {"name": v, "externalRefs": []}; d["packages"].append(cur)
+        elif k == "FileName": cur = None
+        elif k == "SPDXID" and cur is not None and "SPDXID" not in cur: cur["SPDXID"] = v
+        elif k == "PackageVersion" and cur is not None: cur["versionInfo"] = v
+        elif k == "PrimaryPackagePurpose" and cur is not None: cur["primaryPackagePurpose"] = v
+        elif k == "ExternalRef" and cur is not None:
+            parts = v.split(None, 2)
+            if len(parts) == 3: cur["externalRefs"].append({"referenceCategory": parts[0], "referenceType": parts[1], "referenceLocator": parts[2]})
+        elif k == "Relationship":
+            parts = v.split()
+            if len(parts) == 3: d["relationships"].append({"spdxElementId": parts[0], "relationshipType": parts[1], "relatedSpdxElement": parts[2]})
+    if "spdxVersion" not in d: raise ValueError("not an SPDX tag-value document (no SPDXVersion)")
+    return d
+
+def _camel_to_upper(t: str) -> str:
+    return "".join("_" + c if c.isupper() else c for c in t).upper()
+def _spdx3_to_2(g: dict) -> dict:
+    """SPDX 3.0 JSON-LD -> 2.x-shaped dict. software_Package becomes a package; Relationship (one from, many to) becomes 2.x relationships. Other element types are not imported."""
+    d = {"spdxVersion": "SPDX-3.0", "packages": [], "relationships": []}
+    for x in g.get("@graph", []):
+        t = x.get("type")
+        if t == "software_Package" and x.get("name"):
+            pk = {"name": x["name"], "SPDXID": x["spdxId"], "versionInfo": x.get("software_packageVersion"), "externalRefs": []}
+            if x.get("software_packageUrl"): pk["externalRefs"].append({"referenceType": "purl", "referenceLocator": x["software_packageUrl"]})
+            if x.get("software_primaryPurpose"): pk["primaryPackagePurpose"] = str(x["software_primaryPurpose"]).upper()
+            d["packages"].append(pk)
+        elif t in ("Relationship", "LifecycleScopedRelationship") and x.get("from"):
+            for to in x.get("to", []): d["relationships"].append({"spdxElementId": x["from"], "relationshipType": _camel_to_upper(x.get("relationshipType", "")), "relatedSpdxElement": to})
+    return d
+
+SPDX_FWD = {"DEPENDS_ON", "DYNAMIC_LINK", "STATIC_LINK", "CONTAINS", "BUILD_DEPENDENCY_OF_REV", "RUNTIME_DEPENDENCY_OF_REV"}
+SPDX_REV = {"DEPENDENCY_OF", "CONTAINED_BY", "BUILD_DEPENDENCY_OF", "RUNTIME_DEPENDENCY_OF"}
+def import_spdx(inv, name, data: bytes):
+    """SPDX 2.x JSON. Packages become library/application assets; relationships become declared dependency edges. Unknown content is retained."""
+    security.validate_upload(name, data)
+    head = data.lstrip()[:1]
+    if head not in (b"{", b"["):
+        d = _spdx_tagvalue(data)
+    else:
+        try: d = json.loads(data)
+        except Exception as e: raise ValueError(f"not valid JSON: {e}")
+        if isinstance(d, dict) and "@graph" in d: d = _spdx3_to_2(d)
+    if not str(d.get("spdxVersion", "")).startswith("SPDX-"): raise ValueError("not an SPDX 2.x/3.0 document")
+    src = _src(inv, name, data, d["spdxVersion"].lower() + ("-tagvalue" if head not in (b"{", b"[") else "") + "-sbom"); n0 = len(inv.assets)
+    described = {r["relatedSpdxElement"] for r in d.get("relationships", []) if r.get("relationshipType") == "DESCRIBES"}
+    for i, p in enumerate(d.get("packages", [])):
+        loc = f"packages[{i}]"; nm = p.get("name"); sid = p.get("SPDXID")
+        if not nm or not sid: inv.keep_unsupported(src, loc, {"keys": sorted(p)}, "package without name or SPDXID"); continue
+        purl = next((r.get("referenceLocator") for r in p.get("externalRefs", []) if r.get("referenceType") == "purl"), None)
+        ver = p.get("versionInfo")
+        if p.get("primaryPackagePurpose") == "APPLICATION" or (sid in described and not purl):
+            a = Asset(asset_key("application", nm, {"version": ver}), "application", nm, "unknown", {"version": ver}, "confirmed", CONFIDENCE["sbom"], [_prov(src, loc)], {"name": nm, "version": ver, "spdx_id": sid})
+        else:
+            a = Asset(asset_key("library", nm, {"version": ver}), "library", nm, "unknown", {"version": ver}, "confirmed", CONFIDENCE["sbom"], [_prov(src, loc)], {"name": nm, "version": ver, "purl": purl, "spdx_id": sid})
+        inv.add(a); inv.refs[(src["id"], sid)] = a.id
+    for i, r in enumerate(d.get("relationships", [])):
+        t = r.get("relationshipType"); a, b = r.get("spdxElementId"), r.get("relatedSpdxElement")
+        if t in SPDX_FWD: inv.declared_deps.append({"source_id": src["id"], "from": a, "to": b})
+        elif t in SPDX_REV: inv.declared_deps.append({"source_id": src["id"], "from": b, "to": a})
+        elif t != "DESCRIBES": inv.keep_unsupported(src, f"relationships[{i}]", r, f"relationship type {t} not mapped")
+    return {"source": src, "assets_new": len(inv.assets) - n0}
+
+TLS_VER = {"TLS1": "1.0", "TLS1_1": "1.1", "TLS1_2": "1.2", "TLS1_3": "1.3", "SSLv2": "SSLv2", "SSLv3": "SSLv3"}
+def _testssl(inv, name, data, rows):
+    """testssl.sh --jsonfile output. Protocol rows say offered / not offered; cipher rows carry the KEX, cipher, hex id. Everything is tool-reported (confirmed)."""
+    src = _src(inv, name, data, "testssl.sh-json"); hosts = set()
+    for i, r in enumerate(rows):
+        loc = f"[{i}] id={r['id']}"; rid, fnd = r["id"], r["finding"]; hosts.add(f"{r.get('ip')}:{r.get('port')}")
+        if rid in TLS_VER:
+            if fnd.startswith("offered"): inv.add(Asset(asset_key("protocol", "TLS", {"version": TLS_VER[rid]}), "protocol", "TLS", "unknown", {"version": TLS_VER[rid], "type": "tls"}, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, loc)], r))
+            elif fnd.startswith("not offered"): pass
+            else: inv.keep_unsupported(src, loc, r, "unrecognized protocol finding")
+        elif rid.startswith("cipher-"):
+            m = re.match(r"\s*(TLSv[\d.]+)\s+(x[0-9a-f]+)\s+(\S+)\s+(\S+(?: \d+)?)\s+(\S+)", fnd)
+            if not m: inv.keep_unsupported(src, loc, r, "cipher row not parseable"); continue
+            ver, hexid, suite, kex, enc = m.groups(); kex_name = kex.split()[0]
+            inv.add(Asset(asset_key("algorithm", suite, {"hex": hexid}), "algorithm", suite, "encryption", {"hex": hexid, "tls": ver, "kex": kex, "bulk": enc}, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, loc)], r))
+            inv.add(Asset(asset_key("algorithm", kex_name, {}), "algorithm", kex_name, "key_establishment", {"as_reported_by": "testssl.sh"}, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, loc)], r))
+        elif rid in ("service", "scanTime", "engine_problem", "pre_128cipher", "NPN", "ALPN") or rid.startswith(("cipher_order", "supportedciphers")): continue   # known, not crypto assets; originals remain in the source file
+        else: inv.keep_unsupported(src, loc, r, f"testssl id {rid!r} not mapped")
+    return {"source": src, "hosts": sorted(hosts)}
+
+def _sslyze(inv, name, data, d):
+    src = _src(inv, name, data, f"sslyze-{d.get('sslyze_version')}-json")
+    for si, sr in enumerate(d.get("server_scan_results", [])):
+        base = f"server_scan_results[{si}]"
+        if sr.get("scan_status") != "COMPLETED": inv.keep_unsupported(src, base, {"scan_status": sr.get("scan_status"), "error": sr.get("connectivity_error_trace")}, "scan did not complete"); continue
+        res = sr["scan_result"]
+        for key, ver in (("tls_1_0_cipher_suites", "1.0"), ("tls_1_1_cipher_suites", "1.1"), ("tls_1_2_cipher_suites", "1.2"), ("tls_1_3_cipher_suites", "1.3"), ("ssl_2_0_cipher_suites", "SSLv2"), ("ssl_3_0_cipher_suites", "SSLv3")):
+            r = (res.get(key) or {}).get("result") or {}
+            if not r.get("accepted_cipher_suites"): continue
+            inv.add(Asset(asset_key("protocol", "TLS", {"version": ver}), "protocol", "TLS", "unknown", {"version": ver, "type": "tls"}, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, f"{base}.{key}")], {"accepted": len(r["accepted_cipher_suites"])}))
+            for j, a in enumerate(r["accepted_cipher_suites"]):
+                cs = a["cipher_suite"]["name"]; loc = f"{base}.{key}.accepted_cipher_suites[{j}]"
+                inv.add(Asset(asset_key("algorithm", cs, {}), "algorithm", cs, "encryption", {"tls": ver}, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, loc)], {"cipher_suite": a["cipher_suite"]}))
+                ek = a.get("ephemeral_key")
+                if ek and (ek.get("curve_name") or ek.get("type_name")):
+                    nm = ek.get("curve_name") or ek["type_name"]; inv.add(Asset(asset_key("algorithm", nm, {"bits": ek.get("size")}), "algorithm", nm, "key_establishment", {"bits": ek.get("size"), "type": ek.get("type_name")}, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, loc)], {"type_name": ek.get("type_name"), "curve_name": ek.get("curve_name"), "size": ek.get("size")}))
+        ci = (res.get("certificate_info") or {}).get("result")
+        for dep in (ci or {}).get("certificate_deployments", []):
+            for k, c in enumerate(dep.get("received_certificate_chain", [])):
+                loc = f"{base}.certificate_info.chain[{k}]"; pk = c.get("public_key") or {}; sig = (c.get("signature_algorithm_oid") or {}).get("name")
+                params = {"fingerprint_sha256": c.get("fingerprint_sha256"), "public_key": pk.get("algorithm"), "key_bits": pk.get("key_size"), "signature_algorithm": sig, "not_after": c.get("not_valid_after")}
+                inv.add(Asset(asset_key("certificate", (c.get("subject") or {}).get("rfc4514_string", "cert"), params), "certificate", (c.get("subject") or {}).get("rfc4514_string", "cert"), "signature", params, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, loc)], {k: v for k, v in c.items() if k != "pem_as_string" and k != "as_pem"}))
+        for cn in ((res.get("elliptic_curves") or {}).get("result") or {}).get("supported_curves", []) or []:
+            nm = cn.get("name") if isinstance(cn, dict) else str(cn); inv.add(Asset(asset_key("algorithm", nm, {}), "algorithm", nm, "key_establishment", {}, "confirmed", CONFIDENCE["scanner"] + .15, [_prov(src, base + ".elliptic_curves")], {}))
+    return {"source": src}
