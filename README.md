@@ -29,6 +29,7 @@ The author reports **all passing in their own sandbox** against a real OpenSSL 3
 - SPDX 3.0 and tag-value: files and licences are not imported (licence relationships are kept as unsupported).
 - nmap: tested on one real nmap 7.95 scan of a local OpenSSL 3.5 test server (`samples/nmap-7.95-real-ssl-enum-ciphers-localhost.xml`), a real nmap file without TLS scripts, and one hand-written SYNTHETIC file. No production scans.
 - Left out of this repo because of file size limits: `samples/cdxgen-bom-cbom-js-fixture.json` (331 KB; fetch it from the cdxgen project for the full discovery test), the compiled Go client, and `ui/dist`. Tests use whichever fixtures are present.
+- `samples/scanner-sslyze-6.3.1-localhost.json` is a whitespace-compacted copy (same data, JSON re-serialised without indentation) of a real sslyze 6.3.1 localhost scan, because the 102 KB pretty-printed file would not upload through the tooling used for this push.
 - Benchmark numbers (`bench_runs.json`, `bench_summary.txt`) come from one local machine.
 - See `docs/COVERAGE.md` for the spec coverage. Tahsin v1 was not touched and not re-tested by this project.
 - No secrets are stored in this repo. A few tests contain fake key and password strings on purpose, to check that the tool redacts or rejects them.
